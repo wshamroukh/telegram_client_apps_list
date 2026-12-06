@@ -1,0 +1,1 @@
+# One owner/repo per line: always treated as a Telegram client (skips the client / stars checks).

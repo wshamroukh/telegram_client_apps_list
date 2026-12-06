@@ -1,0 +1,9 @@
+# One owner/repo (or owner/* for a whole account) per line: never proposed.
+# Libraries, bots, bridges and MCP servers are not client apps.
+chigwell/telegram-mcp
+mautrix/*
+wiz0u/*
+kurigram-org/*
+LonamiWebs/*
+pyrogram/*
+tdlib/*

@@ -1,0 +1,66 @@
+name: Telegram client scout
+on:
+  schedule: [{ cron: "0 4 * * 1" }]   # Mondays 04:00 UTC
+  workflow_dispatch:
+    inputs:
+      days: { description: "Activity window (days)", default: "90" }
+      min_stars: { description: "Stars a new repo needs to be looked at", default: "50" }
+      accept_stars: { description: "Stars a new repo needs to be added without review", default: "150" }
+      automerge: { description: "Merge the pull request automatically", type: boolean, default: true }
+permissions:
+  contents: write
+  pull-requests: write
+jobs:
+  scout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - uses: actions/cache@v4
+        with:
+          path: tg-scout-out/cache.json
+          key: tg-scout-${{ github.run_id }}
+          restore-keys: tg-scout-
+      - name: Run scout
+        env:
+          GITHUB_TOKEN: ${{ secrets.TG_SCOUT_TOKEN || secrets.GITHUB_TOKEN }}
+        run: >
+          python3 .github/tg-scout/tg_scout.py --write
+          --days "${{ inputs.days || '90' }}"
+          --min-stars "${{ inputs.min_stars || '50' }}"
+          --accept-stars "${{ inputs.accept_stars || '150' }}"
+      - name: Keep the full report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: tg-scout-report
+          path: |
+            tg-scout-out/report.md
+            tg-scout-out/README.diff
+            tg-scout-out/candidates.json
+      - name: Open pull request
+        id: cpr
+        uses: peter-evans/create-pull-request@v6
+        with:
+          branch: tg-scout/update
+          title: "Telegram client scout: list update"
+          commit-message: "Telegram client scout: update client list"
+          body-path: tg-scout-out/pr-body.md
+          add-paths: README.md
+          delete-branch: true
+      - name: Auto-merge
+        if: >
+          inputs.automerge != false &&
+          (steps.cpr.outputs.pull-request-operation == 'created' ||
+           steps.cpr.outputs.pull-request-operation == 'updated')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PR: ${{ steps.cpr.outputs.pull-request-number }}
+        run: |
+          if grep -q "Removals skipped" tg-scout-out/pr-body.md; then
+            gh pr comment "$PR" --body "Not merged automatically: the removal safeguard was triggered. Please review."
+            exit 0
+          fi
+          gh pr merge "$PR" --squash --delete-branch
